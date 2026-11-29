@@ -42,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -66,6 +68,7 @@ import io.github.aedev.flow.resources.home_chip_all
 import io.github.aedev.flow.resources.home_chip_live
 import io.github.aedev.flow.resources.home_chip_new_to_you
 import io.github.aedev.flow.resources.home_chip_recently_uploaded
+import io.github.aedev.flow.resources.home_chip_show_on_home
 import io.github.aedev.flow.resources.home_feedback_channel_hidden
 import io.github.aedev.flow.resources.home_feedback_liked
 import io.github.aedev.flow.resources.home_feedback_not_interested
@@ -400,10 +403,15 @@ private fun HomeChipRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items(chips, key = { it.key }) { chip ->
+            val label = chipLabel(chip)
+            // The app's chips read "Show <chip> on Home" to a screen reader, with the label
+            // itself as the separate text node, so the same words reach TalkBack here.
+            val description = stringResource(Res.string.home_chip_show_on_home, label)
             FilterChip(
                 selected = chip == selected,
                 onClick = { onSelect(chip) },
-                label = { Text(chipLabel(chip)) },
+                label = { Text(label) },
+                modifier = Modifier.semantics { contentDescription = description },
             )
         }
     }

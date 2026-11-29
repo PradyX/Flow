@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -14,14 +15,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.NavigationItemIconPosition
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.ShortNavigationBar
@@ -33,10 +33,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +41,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.resources.Res
 import io.github.aedev.flow.resources.action_current_profile
@@ -51,13 +50,14 @@ import io.github.aedev.flow.resources.history_title
 import io.github.aedev.flow.resources.nav_explore
 import io.github.aedev.flow.resources.nav_home
 import io.github.aedev.flow.resources.nav_library
-import io.github.aedev.flow.resources.nav_more
 import io.github.aedev.flow.resources.nav_music
 import io.github.aedev.flow.resources.nav_shorts
 import io.github.aedev.flow.resources.nav_subs
 import io.github.aedev.flow.resources.notes_title
 import io.github.aedev.flow.resources.profile_local_desc
 import io.github.aedev.flow.resources.profile_name
+import io.github.aedev.flow.resources.profile_switch_desc
+import io.github.aedev.flow.resources.profile_switch_settings_desc
 import io.github.aedev.flow.resources.profiles_title
 import io.github.aedev.flow.resources.settings_title
 import io.github.aedev.flow.ui.theme.Dimensions
@@ -91,6 +91,13 @@ private const val MAX_BAR_TABS = 5
  * pane stays well under it and keeps its bar.
  */
 internal val WideLayoutMinWidth = 840.dp
+
+/**
+ * Where the app's bar turns its items on their side: the same medium window width the app's own
+ * bar keys [NavigationItemIconPosition.Start] on. A medium window gets the icon beside the label
+ * in a centred row; anything narrower stacks the icon over the label across the full width.
+ */
+private val BarHorizontalItemsMinWidth = 600.dp
 
 /**
  * The single top bar for every shared screen, matching the app's `FlowTopBar`: painted on
@@ -143,8 +150,9 @@ internal fun FlowLogoMark(modifier: Modifier = Modifier.size(32.dp)) {
 
 /**
  * The bottom bar, on the app's own `ShortNavigationBar` with the same `surface` container, for a
- * window too narrow for the rail. It carries all six destinations the app's own bar does, labels
- * and all: every label is measurable and none clips at the tablet's narrowest width.
+ * window too narrow for the rail. It carries the app's stock five destinations, centred the way
+ * the app centres them: the app's Categories tab is off until the viewer turns it on, so the
+ * stock bar never shows a sixth slot or an overflow menu.
  */
 @Composable
 internal fun FlowNavigationBar(
@@ -152,56 +160,33 @@ internal fun FlowNavigationBar(
     onSelect: (FlowTab) -> Unit,
 ) {
     val barTabs = FlowTab.entries.take(MAX_BAR_TABS)
-    val overflowTabs = FlowTab.entries.drop(MAX_BAR_TABS)
-    var overflowOpen by remember { mutableStateOf(false) }
-    // Material's own bar: its 64dp container plus the navigation inset is the height the app's bar
-    // takes, in a pane as well as full screen, so content above it ends where the app's does.
-    ShortNavigationBar(
-        containerColor = MaterialTheme.colorScheme.surface,
-        arrangement = ShortNavigationBarArrangement.EqualWeight,
-    ) {
-        barTabs.forEach { tab ->
-            val isSelected = tab == selected
-            ShortNavigationBarItem(
-                selected = isSelected,
-                onClick = { onSelect(tab) },
-                icon = {
-                    Icon(
-                        imageVector = if (isSelected) tab.selectedIcon else tab.icon,
-                        contentDescription = null,
-                    )
+    BoxWithConstraints {
+        val horizontalItems = maxWidth >= BarHorizontalItemsMinWidth
+        // Material's own bar: its 64dp container plus the navigation inset is the height the
+        // app's bar takes, in a pane as well as full screen, so content above it ends where the
+        // app's does.
+        ShortNavigationBar(
+            containerColor = MaterialTheme.colorScheme.surface,
+            arrangement =
+                if (horizontalItems) {
+                    ShortNavigationBarArrangement.Centered
+                } else {
+                    ShortNavigationBarArrangement.EqualWeight
                 },
-                label = { Text(text = stringResource(tab.label)) },
-            )
-        }
-        if (overflowTabs.isNotEmpty()) {
-            // One Box per bar slot: the bar measures every direct child as an item.
-            Box(propagateMinConstraints = true) {
-                ShortNavigationBarItem(
-                    selected = selected in overflowTabs,
-                    onClick = { overflowOpen = true },
-                    icon = { Icon(imageVector = FlowIcons.MoreHoriz, contentDescription = null) },
-                    label = { Text(text = stringResource(Res.string.nav_more)) },
-                )
-            }
-        }
-    }
-    if (overflowTabs.isNotEmpty()) {
-        DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
-            overflowTabs.forEach { tab ->
+        ) {
+            barTabs.forEach { tab ->
                 val isSelected = tab == selected
-                DropdownMenuItem(
-                    text = { Text(text = stringResource(tab.label)) },
-                    leadingIcon = {
+                ShortNavigationBarItem(
+                    selected = isSelected,
+                    onClick = { onSelect(tab) },
+                    icon = {
                         Icon(
                             imageVector = if (isSelected) tab.selectedIcon else tab.icon,
                             contentDescription = null,
                         )
                     },
-                    onClick = {
-                        overflowOpen = false
-                        onSelect(tab)
-                    },
+                    label = { Text(text = stringResource(tab.label)) },
+                    iconPosition = if (horizontalItems) NavigationItemIconPosition.Start else NavigationItemIconPosition.Top,
                 )
             }
         }
@@ -246,9 +231,21 @@ internal fun FlowNavigationRail(
 
 /** The avatar Home's bar carries last, on the app's `secondaryContainer` tones. */
 @Composable
-internal fun FlowProfileAction(onClick: () -> Unit) {
+internal fun FlowProfileAction(
+    onClick: () -> Unit,
+    /** The profile sheet holds Settings where the bar does not, so its description says so. */
+    withSettings: Boolean = false,
+) {
     val name = stringResource(Res.string.profile_name)
-    IconButton(onClick = onClick) {
+    val description =
+        stringResource(
+            if (withSettings) Res.string.profile_switch_settings_desc else Res.string.profile_switch_desc,
+            name,
+        )
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.semantics { contentDescription = description },
+    ) {
         Surface(
             modifier = Modifier.size(32.dp),
             shape = CircleShape,

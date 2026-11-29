@@ -179,7 +179,7 @@ internal fun SubscriptionsScreen(
                     )
                 }
                 NotificationsBellAction(unreadCount = unreadNotifications, onClick = onOpenNotifications)
-                FlowProfileAction(onClick = onOpenProfiles)
+                FlowProfileAction(onClick = onOpenProfiles, withSettings = true)
             },
         )
 
